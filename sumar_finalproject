@@ -1,0 +1,631 @@
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import {
+  Search, SlidersHorizontal, Bookmark, BookmarkCheck, X, Check,
+  Layers, ArrowRight, Trash2, ChevronRight, Sparkles, Wand2, Loader2, ExternalLink, Bot, FileText
+} from "lucide-react";
+
+/* ============================================================================
+   AI OPPORTUNITY EXPLORER
+   Intelligent catalog of curated AI use cases.
+   Data: client-supplied catalog (Deloitte AI Institute and related sources).
+
+   SEARCH
+   ------
+   Two modes:
+   - Structured filters (industry, function, sub-industry, agentic) -> local, instant.
+   - Semantic search -> sends the query + a compact catalog index to the Anthropic
+     API, which returns the best-matching use case IDs with a short reason each.
+     In a production deployment this call moves server-side (the frontend would
+     hit your own backend endpoint instead of the API directly).
+
+   PERSISTENCE
+   -----------
+   Shortlist persists via window.storage (loadShortlist / saveShortlist) — the
+   single seam to swap for a real backend later.
+   ========================================================================== */
+
+const USE_CASES = [{"id": "uc-1","title": "Dynamic Pricing and Inventory Optimization","industry": "Consumer","function": "Sales","agentic": "Yes","sector": "Retail / Consumer Goods","summary": "Coordinate pricing and inventory decisions in real time using multi-agent AI that monitors market signals and adjusts promotions dynamically.","benefits": "Increased revenue and margins; reduced waste and overstock; improved customer experience","source": "Deloitte AI Institute"},{"id": "uc-2","title": "AI-Orchestrated Product Design","industry": "Consumer","function": "R&D / Product Development","agentic": "Yes","sector": "Consumer Goods","summary": "Orchestrate the entire product design lifecycle — from market sensing to concept creation, development, and iteration — using agentic AI.","benefits": "Faster time-to-market; increased innovation; higher product success rates; lower development costs","source": "Deloitte AI Institute"},{"id": "uc-3","title": "Next-Generation Store Operations","industry": "Consumer","function": "Operations","agentic": "Yes","sector": "Retail","summary": "Coordinate in-store activities including staffing, restocking, and promotional execution autonomously through AI agents.","benefits": "Improved operational efficiency; better customer experience; reduced labor costs","source": "Deloitte AI Institute"},{"id": "uc-4","title": "Autonomous Supply Chain Operations","industry": "Consumer","function": "Procurement / Supply Chain","agentic": "Yes","sector": "Automotive / Consumer Goods","summary": "Use AI agents to manage global automotive supply chains, responding to disruptions in demand, supplier delays, and logistics bottlenecks.","benefits": "Improved supply chain resilience; reduced costs; faster response to disruptions","source": "Deloitte AI Institute"},{"id": "uc-5","title": "Autonomous Warranty Adjudication","industry": "Consumer","function": "Compliance & Risk","agentic": "Yes","sector": "Automotive","summary": "Automate the processing and adjudication of automotive warranty claims using AI agents to reduce manual review and inconsistency.","benefits": "Reduced processing time; lower costs; improved compliance and dealer satisfaction","source": "Deloitte AI Institute"},{"id": "uc-6","title": "AI Assistant for Vehicle Buying and Leasing","industry": "Consumer","function": "Sales","agentic": "Yes","sector": "Automotive","summary": "Guide consumers through car buying and leasing decisions with personalized, multi-agent AI assistance.","benefits": "Improved conversion rates; better customer experience; reduced decision fatigue","source": "Deloitte AI Institute"},{"id": "uc-7","title": "Marketing Content Assistant","industry": "Consumer","function": "Marketing","agentic": "No","sector": "Consumer Goods / Retail","summary": "Generate efficient, consistent, and personalized marketing content including product descriptions, images, and video across multiple brands and languages.","benefits": "Faster content creation; improved consistency; reduced costs","source": "Deloitte AI Institute"},{"id": "uc-8","title": "Planning for Promotions","industry": "Consumer","function": "Sales","agentic": "No","sector": "Consumer Packaged Goods","summary": "Prepare promotion plans, negotiation materials, and pre-works using AI to predict outcomes and customize trade promotions.","benefits": "More effective promotions; faster planning cycles; better ROI on trade spend","source": "Deloitte AI Institute"},{"id": "uc-9","title": "Data Access for All","industry": "Consumer","function": "Operations","agentic": "No","sector": "Consumer / Retail","summary": "Enable business users across functions to access and combine consumer behavior data through natural language queries, removing reliance on technical teams.","benefits": "Democratized data access; faster insights; better cross-functional decision-making","source": "Deloitte AI Institute"},{"id": "uc-10","title": "Virtual Try-On","industry": "Consumer","function": "Customer Experience","agentic": "No","sector": "Apparel / Beauty","summary": "Use AI-powered style transfer so consumers can see a digital rendering of clothing or makeup on their own bodies before purchasing.","benefits": "Reduced returns; improved purchase confidence; enhanced online shopping experience","source": "Deloitte AI Institute"},{"id": "uc-11","title": "Code Assist for Developers","industry": "Consumer","function": "R&D / Product Development","agentic": "No","sector": "Consumer / Retail Technology","summary": "Supplement software developer work by using AI to help create and maintain applications across platforms, addressing talent shortages.","benefits": "Increased developer productivity; faster delivery; reduced talent bottleneck","source": "Deloitte AI Institute"},{"id": "uc-12","title": "Customer Support on Demand","industry": "Consumer","function": "Customer Service","agentic": "No","sector": "Consumer / Retail","summary": "Deploy AI-enabled virtual agents that provide real-time, personalized customer support and improve response quality.","benefits": "Lower support costs; improved customer satisfaction; faster resolution times","source": "Deloitte AI Institute"},{"id": "uc-13","title": "Virtual Shopping Assistant","industry": "Consumer","function": "Sales","agentic": "No","sector": "E-Commerce / Retail","summary": "Provide hyper-personalized product recommendations using a conversational AI assistant that understands individual customer preferences.","benefits": "Higher conversion rates; improved basket size; better customer loyalty","source": "Deloitte AI Institute"},{"id": "uc-14","title": "Next-Level Market Intelligence","industry": "Consumer","function": "Strategy & Planning","agentic": "No","sector": "Consumer / Retail","summary": "Use AI to read and summarize vast amounts of market data, enabling faster and more comprehensive competitive and segment analysis.","benefits": "Faster market entry decisions; better competitive positioning; reduced research costs","source": "Deloitte AI Institute"},{"id": "uc-15","title": "Integrated Business Planning","industry": "Consumer","function": "Finance","agentic": "No","sector": "Consumer / Retail","summary": "Consolidate real-time sales, demand, and supply data to align forecasting and planning across functions.","benefits": "Improved forecast accuracy; reduced planning cycles; better cross-functional alignment","source": "Deloitte AI Institute"},{"id": "uc-16","title": "Social Media Content Generation","industry": "Consumer","function": "Marketing","agentic": "No","sector": "Consumer / Retail","summary": "Automatically create trend-aware, brand-consistent social media content at speed and scale across channels.","benefits": "Lower content creation costs; faster publishing cadence; improved brand consistency","source": "Deloitte AI Institute"},{"id": "uc-17","title": "AI-Driven Predictive Maintenance","industry": "Energy, Resources & Industrials","function": "Manufacturing & Quality","agentic": "Yes","sector": "Industrials / Utilities / Energy","summary": "Use multi-agent AI to continuously monitor equipment health and autonomously diagnose and intervene before failures occur.","benefits": "Reduced downtime; lower maintenance costs; extended asset life","source": "Deloitte AI Institute"},{"id": "uc-18","title": "Autonomous Drone-Based Infrastructure Inspection","industry": "Energy, Resources & Industrials","function": "Field Services","agentic": "Yes","sector": "Energy / Mining / Utilities","summary": "Use autonomous drones guided by agentic AI to inspect physical assets, replacing costly and dangerous manual inspections.","benefits": "Improved safety; reduced inspection costs; faster identification of defects","source": "Deloitte AI Institute"},{"id": "uc-19","title": "Autonomous Field Operations Management","industry": "Energy, Resources & Industrials","function": "Field Services","agentic": "Yes","sector": "Utilities / Energy / Industrial","summary": "Support field operations — utility maintenance, asset inspection, and emergency response — using AI agents that manage task assignment and coordination.","benefits": "Improved worker safety; increased efficiency; better situational awareness","source": "Deloitte AI Institute"},{"id": "uc-20","title": "Intelligent Commercial Operations","industry": "Energy, Resources & Industrials","function": "Sales","agentic": "Yes","sector": "Energy / Industrials","summary": "Use AI agents to automate and improve bidding, pricing, and customer engagement across multiple product lines and regions.","benefits": "Improved pricing accuracy; faster bid cycles; better commercial outcomes","source": "Deloitte AI Institute"},{"id": "uc-21","title": "Expediting Experiments and Design","industry": "Energy, Resources & Industrials","function": "R&D / Product Development","agentic": "No","sector": "Materials Science / Industrial","summary": "Empower materials designers to explore a wider design space using AI, accelerating the materials discovery and development process.","benefits": "Faster R&D cycles; lower development costs; broader exploration of design space","source": "Deloitte AI Institute"},{"id": "uc-22","title": "Minerals Processing Optimization","industry": "Energy, Resources & Industrials","function": "Operations","agentic": "No","sector": "Mining","summary": "Use AI to optimize the chemical separation of minerals from ore, improving efficiency, safety, and sustainability.","benefits": "Higher mineral recovery rates; lower chemical costs; reduced environmental impact","source": "Deloitte AI Institute"},{"id": "uc-23","title": "Site Design Generation","industry": "Energy, Resources & Industrials","function": "Operations","agentic": "No","sector": "Energy / Mining / Industrial","summary": "Automate aspects of site planning and design using AI, giving designers new options and reducing time and cost.","benefits": "Faster design cycles; lower planning costs; improved site optimization","source": "Deloitte AI Institute"},{"id": "uc-24","title": "Personalized OHS Training","industry": "Energy, Resources & Industrials","function": "Human Resources","agentic": "No","sector": "Energy / Mining / Industrial","summary": "Develop personalized, immersive occupational health and safety training using AI, allowing safe exposure to realistic emergency scenarios.","benefits": "Improved safety outcomes; higher training retention; reduced incident rates","source": "Deloitte AI Institute"},{"id": "uc-25","title": "Hydrocarbon Reservoir Exploration","industry": "Energy, Resources & Industrials","function": "Operations","agentic": "No","sector": "Oil & Gas","summary": "Use AI to optimize exploration success rates, reduce costs, and mitigate risks in locating and characterizing hydrocarbon reservoirs.","benefits": "Higher exploration success rates; reduced drilling costs; improved resource estimates","source": "Deloitte AI Institute"},{"id": "uc-26","title": "Smart Summaries for Drone Surveying","industry": "Energy, Resources & Industrials","function": "Field Services","agentic": "No","sector": "Mining / Energy","summary": "Summarize large volumes of drone footage using AI and enable natural language querying to enhance productivity and efficiency.","benefits": "Faster data review; reduced manual labor; better insights from aerial data","source": "Deloitte AI Institute"},{"id": "uc-27","title": "Resilient Logistics and Planning","industry": "Energy, Resources & Industrials","function": "Procurement / Supply Chain","agentic": "No","sector": "Energy / Industrials","summary": "Use AI to simulate, optimize, and improve supply chain resilience across complex, multi-stakeholder global networks.","benefits": "Reduced supply chain disruptions; lower logistics costs; improved planning accuracy","source": "Deloitte AI Institute"},{"id": "uc-28","title": "Grid and Energy Efficiency Optimization","industry": "Energy, Resources & Industrials","function": "Operations","agentic": "No","sector": "Utilities / Energy","summary": "Use AI to balance energy supply and demand, minimize losses, and improve overall grid performance.","benefits": "Improved grid stability; lower energy waste; better demand forecasting","source": "Deloitte AI Institute"},{"id": "uc-29","title": "AI-Powered Risk Management and Regulatory Compliance","industry": "Financial Services","function": "Compliance & Risk","agentic": "Yes","sector": "Banking / Insurance / Capital Markets","summary": "Provide 24/7 risk and compliance monitoring across operations using AI agents to detect fraud, violations, and emerging risks at scale.","benefits": "Reduced compliance costs; faster risk detection; lower regulatory exposure","source": "Deloitte AI Institute"},{"id": "uc-30","title": "Ultra-Personalized Financial Advice and Wealth Management","industry": "Financial Services","function": "Customer Experience","agentic": "Yes","sector": "Wealth Management / Banking","summary": "Deliver highly personalized financial planning and advice to clients using AI agents that process individual financial situations in depth.","benefits": "Improved client outcomes; broader access to quality advice; increased AUM retention","source": "Deloitte AI Institute"},{"id": "uc-31","title": "AI Agents for Algorithmic Trading and Market Simulation","industry": "Financial Services","function": "Operations","agentic": "Yes","sector": "Capital Markets","summary": "Enhance trading strategies and market simulation capabilities using multi-agent AI collaboration.","benefits": "Improved trading performance; better risk-adjusted returns; faster strategy iteration","source": "Deloitte AI Institute"},{"id": "uc-32","title": "AI Agents for Credit Underwriting","industry": "Financial Services","function": "Operations","agentic": "Yes","sector": "Banking / Lending","summary": "Enable adaptive, data-driven credit underwriting through multi-agent collaboration, improving accuracy and inclusion.","benefits": "Faster credit decisions; broader financial inclusion; reduced default rates","source": "Deloitte AI Institute"},{"id": "uc-33","title": "Intraday Liquidity Optimization","industry": "Financial Services","function": "Operations","agentic": "Yes","sector": "Banking / Capital Markets","summary": "Reconcile payment breaks in real time to free trapped cash and reduce liquidity buffers in settlement systems.","benefits": "Freed capital; reduced funding costs; improved settlement efficiency","source": "Deloitte AI Institute"},{"id": "uc-34","title": "Code Assistant for Digital Transformation","industry": "Financial Services","function": "R&D / Product Development","agentic": "No","sector": "Banking / Insurance","summary": "Help financial institutions accelerate cloud and data transformation by using AI to assist with legacy code migration and modernization.","benefits": "Faster transformation timelines; reduced technical debt; lower transformation cost","source": "Deloitte AI Institute"},{"id": "uc-35","title": "Enterprise-Wide Data Search and Access","industry": "Financial Services","function": "Operations","agentic": "No","sector": "Banking / Insurance","summary": "Make business intelligence accessible to all employees through enterprise data search powered by natural language queries.","benefits": "Faster decision-making; reduced data silos; improved employee productivity","source": "Deloitte AI Institute"},{"id": "uc-36","title": "Synthetic Data Generation","industry": "Financial Services","function": "R&D / Product Development","agentic": "No","sector": "Banking / Insurance","summary": "Generate synthetic data for model training, anomaly detection, and testing to overcome data scarcity and governance constraints.","benefits": "Faster model development; improved model quality; reduced data access barriers","source": "Deloitte AI Institute"},{"id": "uc-37","title": "Know Your Customer Automation","industry": "Financial Services","function": "Compliance & Risk","agentic": "No","sector": "Banking / Financial Services","summary": "Generate and summarize research reports on new customers to streamline KYC onboarding processes.","benefits": "Faster onboarding; improved KYC quality; reduced compliance costs","source": "Deloitte AI Institute"},{"id": "uc-38","title": "AI-Powered Customer Virtual Assistant","industry": "Financial Services","function": "Customer Service","agentic": "No","sector": "Banking / Insurance","summary": "Deploy a personal AI virtual assistant that handles customer service queries and financial needs in real time.","benefits": "Lower service costs; improved customer satisfaction; faster query resolution","source": "Deloitte AI Institute"},{"id": "uc-39","title": "Hyper-Personalized Marketing","industry": "Financial Services","function": "Marketing","agentic": "No","sector": "Banking / Insurance","summary": "Generate regulatory-compliant, personalized marketing materials across geographies and customer segments.","benefits": "Higher conversion rates; reduced regulatory risk; improved campaign ROI","source": "Deloitte AI Institute"},{"id": "uc-40","title": "Automated Claims Reporting","industry": "Financial Services","function": "Operations","agentic": "No","sector": "Insurance","summary": "Automatically generate claims reports based on descriptions or images, reducing manual effort in property and casualty claims processing.","benefits": "Faster claims resolution; reduced processing costs; improved accuracy","source": "Deloitte AI Institute"},{"id": "uc-41","title": "VR-Enabled Retail Banking Centers","industry": "Financial Services","function": "Customer Experience","agentic": "No","sector": "Retail Banking","summary": "Change retail banking interactions by deploying virtual reality customer agents powered by generative AI.","benefits": "New service channels; reduced branch costs; improved customer engagement","source": "Deloitte AI Institute"},{"id": "uc-42","title": "AI-Driven Vulnerability Management","industry": "Financial Services","function": "Compliance & Risk","agentic": "No","sector": "Banking / Insurance / Capital Markets","summary": "Filter, analyze, and prioritize security alerts using AI to focus resources on real threats and reduce false positives.","benefits": "Reduced security risk; lower alert fatigue; faster threat response","source": "Deloitte AI Institute"},{"id": "uc-43","title": "AI-Supported Regulatory Examinations and Inspections","industry": "Government & Public Services","function": "Compliance & Risk","agentic": "Yes","sector": "Government / Regulatory","summary": "Augment regulators with multi-agent systems to conduct faster, more consistent examinations across large volumes of data and documents.","benefits": "Faster exams; improved consistency; broader regulatory coverage","source": "Deloitte AI Institute"},{"id": "uc-44","title": "AI-Driven Permitting","industry": "Government & Public Services","function": "Operations","agentic": "Yes","sector": "Government","summary": "Streamline government permitting workflows using AI agents to scan applications, extract data, check compliance, and route approvals.","benefits": "Faster permitting timelines; reduced backlog; improved applicant experience","source": "Deloitte AI Institute"},{"id": "uc-45","title": "AI-Enhanced Benefits Eligibility","industry": "Government & Public Services","function": "Customer Service","agentic": "Yes","sector": "Government / Social Services","summary": "Improve access to public benefits by streamlining application and eligibility determination processes with AI systems.","benefits": "Faster determinations; reduced administrative burden; improved citizen access","source": "Deloitte AI Institute"},{"id": "uc-46","title": "Smarter Intelligence Reporting","industry": "Government & Public Services","function": "Operations","agentic": "Yes","sector": "Defense / Intelligence","summary": "Use agentic AI to autonomously collect, synthesize, and cross-reference intelligence data from multimodal sources.","benefits": "Faster intelligence production; improved accuracy; reduced analyst burden","source": "Deloitte AI Institute"},{"id": "uc-47","title": "Automated Clinical Documentation","industry": "Government & Public Services","function": "Operations","agentic": "Yes","sector": "Government Health Care","summary": "Automatically generate structured clinical documentation from patient visits, reducing provider administrative burden.","benefits": "Reduced documentation time; improved note quality; lower provider burnout","source": "Deloitte AI Institute"},{"id": "uc-48","title": "Virtual Public Servant / Citizen Engagement","industry": "Government & Public Services","function": "Customer Service","agentic": "No","sector": "Government","summary": "Enable virtual AI assistants that provide personalized responses to citizen questions about public services.","benefits": "Improved citizen experience; lower service costs; 24/7 availability","source": "Deloitte AI Institute"},{"id": "uc-49","title": "Insights for All","industry": "Government & Public Services","function": "Operations","agentic": "No","sector": "Government","summary": "Provide citizen-centric analytics and data insights across government services using AI.","benefits": "Better policy decisions; improved service delivery; broader data access","source": "Deloitte AI Institute"},{"id": "uc-50","title": "Urban Planning Scenario Simulation","industry": "Government & Public Services","function": "Strategy & Planning","agentic": "No","sector": "Government / Urban Planning","summary": "Use AI to help urban planners ideate and design scenarios for city development, infrastructure, and housing.","benefits": "Faster scenario development; better-informed planning decisions; reduced modeling costs","source": "Deloitte AI Institute"},{"id": "uc-51","title": "Education 2.0","industry": "Government & Public Services","function": "Customer Experience","agentic": "No","sector": "Government / Education","summary": "Use AI to personalize and improve educational delivery and outcomes for students and institutions.","benefits": "Improved learning outcomes; better resource allocation; increased access to quality education","source": "Deloitte AI Institute"},{"id": "uc-52","title": "Policy Creation Assistant","industry": "Government & Public Services","function": "Operations","agentic": "No","sector": "Government","summary": "Search large volumes of policy documents and output natural language responses to user queries in complex policy environments.","benefits": "Faster policy research; improved accuracy; reduced analyst workload","source": "Deloitte AI Institute"},{"id": "uc-53","title": "AI-Assisted Contract and SoW Drafting","industry": "Government & Public Services","function": "Procurement / Supply Chain","agentic": "No","sector": "Government Procurement","summary": "Analyze vendor offerings and draft procurement contracts and statements of work using AI.","benefits": "Faster procurement cycles; improved contract quality; reduced legal costs","source": "Deloitte AI Institute"},{"id": "uc-54","title": "Multilingual Citizen Services","industry": "Government & Public Services","function": "Customer Service","agentic": "No","sector": "Government","summary": "Use AI translation to support service delivery to citizens across language barriers.","benefits": "Improved access for non-native speakers; broader service reach; reduced translation costs","source": "Deloitte AI Institute"},{"id": "uc-55","title": "Legislative Document Summarization","industry": "Government & Public Services","function": "Operations","agentic": "No","sector": "Government / Legislative","summary": "Help legislative staff rapidly transcribe and summarize hearings, bills, and official documents.","benefits": "Faster legislative processing; improved accessibility; reduced staff burden","source": "Deloitte AI Institute"},{"id": "uc-56","title": "Automated Global Policy Tracking","industry": "Government & Public Services","function": "Strategy & Planning","agentic": "No","sector": "Government / Regulatory / Policy","summary": "Monitor, interpret, and analyze public policy developments in real time across countries using AI.","benefits": "Better-informed policy decisions; faster tracking; improved global situational awareness","source": "Deloitte AI Institute"},{"id": "uc-57","title": "Multi-Modal Diagnosis and Clinical Decision Support","industry": "Life Sciences & Health Care","function": "Operations","agentic": "Yes","sector": "Health Care / Provider","summary": "Act as a clinical co-pilot by using specialized AI agents to analyze radiology, lab data, patient history, and physician notes simultaneously.","benefits": "Improved diagnostic accuracy; faster clinical decisions; reduced specialist bottleneck","source": "Deloitte AI Institute"},{"id": "uc-58","title": "Hyper-Personalized Health Care","industry": "Life Sciences & Health Care","function": "Customer Experience","agentic": "Yes","sector": "Health Care / Payer / Provider","summary": "Deliver tailored, continuous care for chronic conditions through multi-agent collaboration that monitors patients in real time.","benefits": "Better patient outcomes; reduced hospitalizations; improved care team efficiency","source": "Deloitte AI Institute"},{"id": "uc-59","title": "Automated Customer Service for Health Plans","industry": "Life Sciences & Health Care","function": "Customer Service","agentic": "Yes","sector": "Health Care / Payer","summary": "Improve health plan member interactions through multi-agent systems that handle inquiries, claims questions, and coverage issues.","benefits": "Lower service costs; faster resolution; improved member satisfaction","source": "Deloitte AI Institute"},{"id": "uc-60","title": "Smarter Clinical Trials","industry": "Life Sciences & Health Care","function": "R&D / Product Development","agentic": "Yes","sector": "Life Sciences / Pharma","summary": "Optimize clinical trial design, recruitment, and monitoring using multi-agent AI systems.","benefits": "Faster trial timelines; lower trial costs; improved patient recruitment quality","source": "Deloitte AI Institute"},{"id": "uc-61","title": "Dynamic Inventory Management","industry": "Life Sciences & Health Care","function": "Procurement / Supply Chain","agentic": "Yes","sector": "Life Sciences / Pharma","summary": "Use coordinated AI agents to optimize supply chains and inventory for pharmaceutical and life sciences companies.","benefits": "Reduced stockouts; lower inventory costs; improved supply chain resilience","source": "Deloitte AI Institute"},{"id": "uc-62","title": "End-to-End Autonomous Drug Discovery and Development","industry": "Life Sciences & Health Care","function": "R&D / Product Development","agentic": "Yes","sector": "Life Sciences / Pharma","summary": "Accelerate drug discovery through collaborative AI agents that generate candidates, predict properties, assess toxicity, and evaluate efficacy.","benefits": "Faster drug development; lower R&D costs; higher candidate success rates","source": "Deloitte AI Institute"},{"id": "uc-63","title": "Denial Appeal Letter Drafting","industry": "Life Sciences & Health Care","function": "Operations","agentic": "No","sector": "Health Care / Provider","summary": "Draft insurance denial appeal letters using AI that draws from patient records and medical policies.","benefits": "Lower administrative costs; faster appeals; improved appeal success rates","source": "Deloitte AI Institute"},{"id": "uc-64","title": "Accelerated Prior Authorization","industry": "Life Sciences & Health Care","function": "Operations","agentic": "No","sector": "Health Care / Payer / Provider","summary": "Use AI to analyze medical policies, guidelines, and provider submissions to speed up prior authorization decisions.","benefits": "Faster authorizations; reduced administrative burden; improved provider satisfaction","source": "Deloitte AI Institute"},{"id": "uc-65","title": "Medical Coding Automation","industry": "Life Sciences & Health Care","function": "Operations","agentic": "No","sector": "Health Care / Provider","summary": "Use AI to automatically create medical codes for incoming claims, reducing manual effort and errors.","benefits": "Faster claims processing; lower coding costs; reduced errors and rejections","source": "Deloitte AI Institute"},{"id": "uc-66","title": "Provider In-Basket Management","industry": "Life Sciences & Health Care","function": "Operations","agentic": "No","sector": "Health Care / Provider","summary": "Use AI to process and triage messages in a health care provider's inbox, reducing administrative burden.","benefits": "Reduced provider burnout; faster patient communication; improved care coordination","source": "Deloitte AI Institute"},{"id": "uc-67","title": "Democratizing AI Model Creation","industry": "Life Sciences & Health Care","function": "R&D / Product Development","agentic": "No","sector": "Life Sciences / Health Care","summary": "Use generative AI to lower the technical barrier to building AI models, enabling non-technical staff to create and improve models.","benefits": "Broader AI adoption; faster model development; reduced reliance on data scientists","source": "Deloitte AI Institute"},{"id": "uc-68","title": "Experimental Design Optimization","industry": "Life Sciences & Health Care","function": "R&D / Product Development","agentic": "No","sector": "Life Sciences / Pharma","summary": "Use AI to create procedural templates and recommend best practices for lab experiments, improving consistency and quality.","benefits": "Reduced experimental errors; faster protocols; improved reproducibility","source": "Deloitte AI Institute"},{"id": "uc-69","title": "Automated Regulatory Compliance","industry": "Life Sciences & Health Care","function": "Compliance & Risk","agentic": "No","sector": "Life Sciences / Pharma","summary": "Use AI to process large regulatory document sets from multiple geographies to support ongoing compliance.","benefits": "Lower compliance costs; faster regulatory reviews; reduced risk of violations","source": "Deloitte AI Institute"},{"id": "uc-70","title": "AI-Driven Visual Inspection for IV Fluids","industry": "Life Sciences & Health Care","function": "Manufacturing & Quality","agentic": "No","sector": "Pharma / Manufacturing","summary": "Use computer vision to detect particulate contamination in IV bags, reducing product waste and improving patient safety.","benefits": "Improved patient safety; reduced batch failures; lower waste and recall costs","source": "Deloitte AI Institute"},{"id": "uc-71","title": "AI-Powered Technical Sales","industry": "Technology, Media & Telecommunications","function": "Sales","agentic": "Yes","sector": "Technology / SaaS","summary": "Streamline the end-to-end sales process using role-based AI agents that mirror traditional sales roles, automate CRM tasks, and provide real-time support.","benefits": "Shorter sales cycles; higher win rates; reduced administrative burden on reps","source": "Deloitte AI Institute"},{"id": "uc-72","title": "AI Agents for Customer Success","industry": "Technology, Media & Telecommunications","function": "Customer Service","agentic": "Yes","sector": "Technology / SaaS","summary": "Improve post-sale support and customer success using agentic AI that monitors accounts and manages renewals proactively.","benefits": "Improved retention rates; higher NPS; reduced CSM workload","source": "Deloitte AI Institute"},{"id": "uc-73","title": "AI Agents for Software Engineering","industry": "Technology, Media & Telecommunications","function": "R&D / Product Development","agentic": "Yes","sector": "Technology / Software","summary": "Accelerate and improve software development using multi-agent AI that handles coding, testing, review, and documentation.","benefits": "Faster delivery; improved code quality; lower development costs","source": "Deloitte AI Institute"},{"id": "uc-74","title": "AI Agents for Service Lifecycle Management","industry": "Technology, Media & Telecommunications","function": "Operations","agentic": "Yes","sector": "Telecom / Technology","summary": "Automate key service lifecycle functions including customer support, network management, and billing using agentic AI.","benefits": "Lower operational costs; improved service reliability; reduced manual effort","source": "Deloitte AI Institute"},{"id": "uc-75","title": "Efficient Marketing Spend Optimization","industry": "Technology, Media & Telecommunications","function": "Marketing","agentic": "Yes","sector": "Media & Entertainment","summary": "Help media and entertainment companies get more value from marketing budgets by forecasting outcomes and evaluating ROI using AI agents.","benefits": "Improved marketing ROI; better budget allocation; faster spend decisions","source": "Deloitte AI Institute"},{"id": "uc-76","title": "AI-Supported Budget Allocation","industry": "Technology, Media & Telecommunications","function": "Finance","agentic": "Yes","sector": "Media & Entertainment","summary": "Use agentic AI to optimize global and regional marketing budget allocation based on real-time performance data.","benefits": "Better budget efficiency; improved strategic alignment; faster reallocation","source": "Deloitte AI Institute"},{"id": "uc-77","title": "AI for Gamers","industry": "Technology, Media & Telecommunications","function": "Customer Experience","agentic": "No","sector": "Technology / Gaming","summary": "Use AI to enhance gaming experiences through personalized support, content recommendations, and in-game assistance.","benefits": "Improved player engagement; better retention; new monetization opportunities","source": "Deloitte AI Institute"},{"id": "uc-78","title": "AI-Enabled Creative Content Tools","industry": "Technology, Media & Telecommunications","function": "Marketing","agentic": "No","sector": "Media & Entertainment","summary": "Use AI to facilitate and enhance content creation, minimizing manual editing and time-consuming content management.","benefits": "Faster content production; lower editing costs; improved creative output","source": "Deloitte AI Institute"},{"id": "uc-79","title": "Marketing Content Multiplier","industry": "Technology, Media & Telecommunications","function": "Marketing","agentic": "No","sector": "Technology / Media","summary": "Use AI to generate on-brand marketing and business content more quickly and cost effectively across multiple authors.","benefits": "More consistent brand voice; faster publishing; lower content creation costs","source": "Deloitte AI Institute"},{"id": "uc-80","title": "Language Translation at Scale","industry": "Technology, Media & Telecommunications","function": "Operations","agentic": "No","sector": "Media / Technology","summary": "Use AI to quickly translate and localize content across regions and languages at scale.","benefits": "Faster localization; broader reach; lower translation costs","source": "Deloitte AI Institute"},{"id": "uc-81","title": "Semiconductor Chip Design and Manufacturing","industry": "Technology, Media & Telecommunications","function": "R&D / Product Development","agentic": "No","sector": "Technology / Semiconductor","summary": "Use AI to iterate chip designs by having designs compete across performance dimensions, accelerating innovation.","benefits": "Faster design cycles; improved chip performance; lower design costs","source": "Deloitte AI Institute"},{"id": "uc-82","title": "Technical Sales Knowledge Management","industry": "Technology, Media & Telecommunications","function": "Sales","agentic": "No","sector": "Technology / Telecom","summary": "Help sales, operations, and field staff quickly find and translate technical specifications using AI-powered knowledge retrieval.","benefits": "Faster sales cycles; better technical accuracy; improved field productivity","source": "Deloitte AI Institute"},{"id": "uc-83","title": "AI-Powered RFP and Knowledge Assistant","industry": "Technology, Media & Telecommunications","function": "Sales","agentic": "No","sector": "Technology / SaaS","summary": "Automate proposal generation and help sales teams prepare RFP responses using institutional knowledge and AI.","benefits": "Faster RFP response times; improved proposal quality; higher win rates","source": "Deloitte AI Institute"},{"id": "uc-84","title": "Automated Test Case Generation","industry": "Technology, Media & Telecommunications","function": "R&D / Product Development","agentic": "No","sector": "Technology / Semiconductor","summary": "Use AI to generate and automate test cases in chip development, keeping pace with increasing complexity.","benefits": "Improved test coverage; faster validation; fewer post-release defects","source": "Deloitte AI Institute"},{"id": "uc-85","title": "AI-Powered Music Source Separation","industry": "Technology, Media & Telecommunications","function": "R&D / Product Development","agentic": "No","sector": "Media / Music","summary": "Separate mixed audio tracks into component parts using AI to unlock remastering and licensing opportunities.","benefits": "New revenue streams; reduced remastering costs; expanded catalog monetization","source": "Deloitte AI Institute"},{"id": "uc-86","title": "AI-Powered Archive Access and Extraction","industry": "Technology, Media & Telecommunications","function": "Operations","agentic": "No","sector": "Media / News","summary": "Use AI to recover and make accessible legacy content from news archives that has become inaccessible over time.","benefits": "Recovered content value; improved archive searchability; new monetization of back catalog","source": "Deloitte AI Institute"}];
+
+const COLORS = {
+  ink: "#1a1d21", paper: "#f5f2ec", card: "#fcfaf5", accent: "#b8431f",
+  accentSoft: "#ecd9cc", teal: "#155e63", line: "#ddd6c8", muted: "#6d685e",
+};
+
+const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort();
+const INDUSTRIES = uniq(USE_CASES.map((u) => u.industry));
+const FUNCTIONS = uniq(USE_CASES.map((u) => u.function));
+const SECTORS = uniq(USE_CASES.map((u) => u.sector));
+const OBJECTIVES = ["Reduce cost", "Grow revenue", "Manage risk", "Improve experience", "Increase speed", "Drive innovation"];
+
+const PILL = (active) => ({
+  padding: "6px 13px", borderRadius: 999, fontSize: 13, cursor: "pointer",
+  border: `1px solid ${active ? COLORS.accent : COLORS.line}`,
+  background: active ? COLORS.accent : "transparent",
+  color: active ? COLORS.paper : COLORS.muted,
+  fontWeight: active ? 600 : 500, transition: "all .15s ease", whiteSpace: "nowrap", fontFamily: "inherit",
+});
+
+const benefitList = (b) => (b || "").split(/;|\u2022/).map((x) => x.trim()).filter(Boolean);
+
+async function callClaude(prompt, maxTokens) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "claude-sonnet-4-20250514", max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] }),
+  });
+  const data = await res.json();
+  return data.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+}
+
+const CATALOG_INDEX = USE_CASES.map((u) => `${u.id} | ${u.title} | ${u.industry} / ${u.function} | ${u.summary} Benefits: ${u.benefits}`).join("\n");
+
+/* Portable persistence: use the host window.storage when available
+   (Claude artifact environment), otherwise fall back to the browser's
+   localStorage so the app also runs as a standalone deployment. */
+const store = {
+  async get(key) {
+    try {
+      if (typeof window !== "undefined" && window.storage && window.storage.get) {
+        return await window.storage.get(key);
+      }
+      const v = localStorage.getItem(key);
+      return v == null ? null : { key, value: v };
+    } catch (e) { return null; }
+  },
+  async set(key, value) {
+    try {
+      if (typeof window !== "undefined" && window.storage && window.storage.set) {
+        return await window.storage.set(key, value);
+      }
+      localStorage.setItem(key, value);
+      return { key, value };
+    } catch (e) { return null; }
+  },
+};
+
+export default function App() {
+  const [tab, setTab] = useState("explore");
+  const [query, setQuery] = useState("");
+  const [fIndustry, setFIndustry] = useState([]);
+  const [fFunction, setFFunction] = useState([]);
+  const [fSector, setFSector] = useState([]);
+  const [fAgentic, setFAgentic] = useState(false);
+  const [shortlist, setShortlist] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+
+  // discover: semantic search
+  const [nlQuery, setNlQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [matches, setMatches] = useState(null);
+  const [searchErr, setSearchErr] = useState("");
+
+  // guided intake
+  const [mode, setMode] = useState("guided"); // guided | free
+  const [giIndustry, setGiIndustry] = useState("");
+  const [giObjective, setGiObjective] = useState("");
+  const [giAgentic, setGiAgentic] = useState("Either");
+  const [giNeed, setGiNeed] = useState("");
+
+  // similar use cases (in detail modal)
+  const [similar, setSimilar] = useState(null);
+  const [similarLoading, setSimilarLoading] = useState(false);
+
+  // synthesis
+  const [synth, setSynth] = useState("");
+  const [synthLoading, setSynthLoading] = useState(false);
+  const [synthErr, setSynthErr] = useState("");
+
+  // 2x2 manual positions: { [id]: {value, feasibility} } 1..5
+  const [positions, setPositions] = useState({});
+
+  const loadShortlist = useCallback(async () => {
+    try {
+      const r = await store.get("aioe:shortlist");
+      if (r && r.value) setShortlist(JSON.parse(r.value));
+      const p = await store.get("aioe:positions");
+      if (p && p.value) setPositions(JSON.parse(p.value));
+    } catch (e) {}
+    setLoaded(true);
+  }, []);
+  useEffect(() => { loadShortlist(); }, [loadShortlist]);
+  useEffect(() => { if (loaded) { store.set("aioe:shortlist", JSON.stringify(shortlist)); } }, [shortlist, loaded]);
+  useEffect(() => { if (loaded) { store.set("aioe:positions", JSON.stringify(positions)); } }, [positions, loaded]);
+
+  const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+  const inShortlist = (id) => shortlist.some((u) => u.id === id);
+  const toggleShortlist = (u) => {
+    setShortlist((s) => (s.some((x) => x.id === u.id) ? s.filter((x) => x.id !== u.id) : [...s, u]));
+    setSynth(""); // invalidate stale readout
+  };
+
+  const clearFilters = () => { setFIndustry([]); setFFunction([]); setFSector([]); setFAgentic(false); setQuery(""); };
+  const activeFilterCount = fIndustry.length + fFunction.length + fSector.length + (fAgentic ? 1 : 0) + (query ? 1 : 0);
+
+  const filtered = useMemo(() => USE_CASES.filter((u) => {
+    const q = query.trim().toLowerCase();
+    const matchQ = !q || (u.title + u.summary + u.benefits).toLowerCase().includes(q);
+    const matchI = !fIndustry.length || fIndustry.includes(u.industry);
+    const matchF = !fFunction.length || fFunction.includes(u.function);
+    const matchS = !fSector.length || fSector.includes(u.sector);
+    const matchA = !fAgentic || u.agentic === "Yes";
+    return matchQ && matchI && matchF && matchS && matchA;
+  }), [query, fIndustry, fFunction, fSector, fAgentic]);
+
+  const runSemantic = useCallback(async (qOverride) => {
+    const q = (qOverride ?? nlQuery).trim();
+    if (!q) return;
+    setSearching(true); setSearchErr(""); setMatches(null);
+    const prompt = `You are a search engine over a catalog of AI use cases. A client describes a need. Return use cases that best match their INTENT, even if wording differs.
+
+CLIENT NEED: "${q}"
+
+CATALOG (id | title | industry/function | description):
+${CATALOG_INDEX}
+
+Return ONLY a JSON array (no prose, no fences) of up to 8 matches, most relevant first: {"id":"<id>","reason":"<one short sentence why it fits>"}. If nothing fits, return [].`;
+    try {
+      const text = await callClaude(prompt, 1500);
+      const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
+      setMatches(Array.isArray(parsed) ? parsed : []);
+    } catch (e) {
+      setSearchErr("Search could not complete. Try rephrasing, or use the Explore filters.");
+    } finally { setSearching(false); }
+  }, [nlQuery]);
+
+  const runGuided = () => {
+    const parts = [];
+    if (giIndustry) parts.push(`Industry: ${giIndustry}.`);
+    if (giObjective) parts.push(`Primary objective: ${giObjective}.`);
+    if (giAgentic !== "Either") parts.push(`Prefers ${giAgentic === "Yes" ? "agentic / autonomous AI" : "non-agentic AI"} solutions.`);
+    if (giNeed.trim()) parts.push(`Specific need: ${giNeed.trim()}.`);
+    const assembled = parts.join(" ") || giNeed;
+    setNlQuery(assembled);
+    runSemantic(assembled);
+  };
+
+  const matchedCases = useMemo(() => {
+    if (!matches) return [];
+    return matches.map((m) => { const u = USE_CASES.find((x) => x.id === m.id); return u ? { ...u, reason: m.reason } : null; }).filter(Boolean);
+  }, [matches]);
+
+  // similar use cases for the open detail
+  const openDetail = async (u) => {
+    setDetail(u); setSimilar(null); setSimilarLoading(true);
+    const others = USE_CASES.filter((x) => x.id !== u.id).map((x) => `${x.id} | ${x.title} | ${x.industry}/${x.function} | ${x.summary}`).join("\n");
+    const prompt = `Given this AI use case:
+TITLE: ${u.title}
+DESC: ${u.summary}
+BENEFITS: ${u.benefits}
+
+From the catalog below, pick the 3 MOST SIMILAR or complementary use cases (by problem solved or capability), excluding the one above.
+CATALOG:
+${others}
+
+Return ONLY a JSON array (no fences) of 3 items: {"id":"<id>","reason":"<3-6 words on the link>"}.`;
+    try {
+      const text = await callClaude(prompt, 500);
+      const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
+      setSimilar(Array.isArray(parsed) ? parsed : []);
+    } catch (e) { setSimilar([]); }
+    finally { setSimilarLoading(false); }
+  };
+
+  const generateSynthesis = async () => {
+    if (shortlist.length === 0) return;
+    setSynthLoading(true); setSynthErr(""); setSynth("");
+    const list = shortlist.map((u, i) => `${i + 1}. ${u.title} (${u.industry} / ${u.function}). ${u.summary} Benefits: ${u.benefits}`).join("\n");
+    const prompt = `You are a senior AI strategy advisor. A client has shortlisted these AI use cases:
+
+${list}
+
+Write a concise executive readout in three short labelled sections, in plain prose (no markdown headers, no bullet symbols, use the section labels exactly as given followed by a colon and a line break):
+
+COMMON THEME: One or two sentences on the through-line connecting these choices.
+WHERE TO START: Name the 1-2 best starting points from the list and why (lower complexity, fast value, or foundational).
+SEQUENCING RATIONALE: Two or three sentences on a sensible order to pursue them and why.
+
+Keep the whole thing under 180 words. Be specific to these use cases, not generic. Do not invent ROI figures.`;
+    try {
+      const text = await callClaude(prompt, 700);
+      setSynth(text);
+    } catch (e) { setSynthErr("Could not generate the readout. Please try again."); }
+    finally { setSynthLoading(false); }
+  };
+
+  const setPos = (id, key, val) => setPositions((p) => ({ ...p, [id]: { value: 3, feasibility: 3, ...p[id], [key]: val } }));
+  const getPos = (id) => positions[id] || { value: 3, feasibility: 3 };
+
+  const TabBtn = ({ id, icon: Icon, label, badge }) => (
+    <button onClick={() => setTab(id)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 16px", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 14, fontWeight: 600, background: tab === id ? COLORS.ink : "transparent", color: tab === id ? COLORS.paper : COLORS.muted, transition: "all .15s", fontFamily: "inherit" }}>
+      <Icon size={16} /> {label}
+      {badge > 0 && <span style={{ background: tab === id ? COLORS.accent : COLORS.accentSoft, color: tab === id ? COLORS.paper : COLORS.accent, borderRadius: 999, fontSize: 11, fontWeight: 700, padding: "1px 7px" }}>{badge}</span>}
+    </button>
+  );
+
+  const Card = ({ u, reason }) => (
+    <div className="uc-card" style={{ background: COLORS.card, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: 18, transition: "all .18s ease", display: "flex", flexDirection: "column" }}>
+      <div className="ff-body" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.teal, background: "#155e6315", padding: "3px 9px", borderRadius: 6 }}>{u.industry}</span>
+        <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.muted, background: COLORS.paper, padding: "3px 9px", borderRadius: 6 }}>{u.function}</span>
+        {u.agentic === "Yes" && <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.accent, background: COLORS.accentSoft, padding: "3px 9px", borderRadius: 6, display: "flex", alignItems: "center", gap: 3 }}><Bot size={11} /> Agentic</span>}
+      </div>
+      <h3 className="ff-display" style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 600, letterSpacing: "-.01em", lineHeight: 1.25 }}>{u.title}</h3>
+      <p className="ff-body" style={{ margin: "0 0 12px", fontSize: 13.5, color: COLORS.muted, lineHeight: 1.5, flex: 1 }}>{u.summary}</p>
+      {reason && (
+        <div className="ff-body" style={{ display: "flex", gap: 7, alignItems: "flex-start", background: "#155e6310", border: `1px solid #155e6330`, borderRadius: 9, padding: "8px 11px", marginBottom: 12 }}>
+          <Wand2 size={13} color={COLORS.teal} style={{ marginTop: 2, flexShrink: 0 }} />
+          <span style={{ fontSize: 12.5, color: COLORS.teal, lineHeight: 1.4 }}>{reason}</span>
+        </div>
+      )}
+      <div className="ff-body" style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => openDetail(u)} style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "9px", borderRadius: 9, border: "none", background: COLORS.ink, color: COLORS.paper, cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit" }}>
+          Details <ArrowRight size={14} />
+        </button>
+        <button title="Save" onClick={() => toggleShortlist(u)} style={{ padding: "9px 11px", borderRadius: 9, border: `1px solid ${inShortlist(u.id) ? COLORS.accent : COLORS.line}`, background: inShortlist(u.id) ? COLORS.accent : "transparent", color: inShortlist(u.id) ? COLORS.paper : COLORS.muted, cursor: "pointer" }}>
+          {inShortlist(u.id) ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+
+  const Field = ({ label, children }) => (
+    <div style={{ marginBottom: 16 }}>
+      <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.muted, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>{label}</div>
+      {children}
+    </div>
+  );
+
+  return (
+    <div style={{ fontFamily: "'Spline Sans', system-ui, sans-serif", background: COLORS.paper, color: COLORS.ink, minHeight: "100vh" }}>
+      <style>{`
+        * { box-sizing: border-box; }
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Spline+Sans:wght@400;500;600&display=swap');
+        .ff-display { font-family: 'Fraunces', Georgia, serif; }
+        .ff-body { font-family: 'Spline Sans', system-ui, sans-serif; }
+        .uc-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+        input::placeholder, textarea::placeholder { color: ${COLORS.muted}; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spin { animation: spin 1s linear infinite; }
+        select { font-family: inherit; }
+        input[type=range] { accent-color: ${COLORS.accent}; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-thumb { background: ${COLORS.line}; border-radius: 4px; }
+      `}</style>
+
+      <header style={{ borderBottom: `1px solid ${COLORS.line}`, background: COLORS.card, position: "sticky", top: 0, zIndex: 30 }}>
+        <div style={{ maxWidth: 1180, margin: "0 auto", padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 10, background: COLORS.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Sparkles size={20} color={COLORS.accent} />
+            </div>
+            <div>
+              <h1 className="ff-display" style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-.02em" }}>AI Opportunity Explorer</h1>
+              <p className="ff-body" style={{ margin: 0, fontSize: 12, color: COLORS.muted }}>{USE_CASES.length} curated AI use cases · intelligent catalog</p>
+            </div>
+          </div>
+          <nav className="ff-body" style={{ display: "flex", gap: 4, background: COLORS.paper, padding: 4, borderRadius: 10, border: `1px solid ${COLORS.line}` }}>
+            <TabBtn id="explore" icon={Layers} label="Explore" />
+            <TabBtn id="discover" icon={Wand2} label="Discover" />
+            <TabBtn id="shortlist" icon={Bookmark} label="Shortlist" badge={shortlist.length} />
+          </nav>
+        </div>
+      </header>
+
+      <main style={{ maxWidth: 1180, margin: "0 auto", padding: 24 }}>
+
+        {tab === "explore" && (
+          <div>
+            <div className="ff-body" style={{ display: "flex", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 240, position: "relative" }}>
+                <Search size={16} color={COLORS.muted} style={{ position: "absolute", left: 14, top: 13 }} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Keyword search..." style={{ width: "100%", padding: "11px 14px 11px 40px", borderRadius: 10, border: `1px solid ${COLORS.line}`, background: COLORS.card, fontSize: 14, outline: "none", fontFamily: "inherit", color: COLORS.ink }} />
+              </div>
+              <button onClick={() => setShowFilters((s) => !s)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "11px 16px", borderRadius: 10, border: `1px solid ${COLORS.line}`, background: COLORS.card, cursor: "pointer", fontSize: 14, fontWeight: 600, fontFamily: "inherit", color: COLORS.ink }}>
+                <SlidersHorizontal size={15} /> Filters
+                {activeFilterCount > 0 && <span style={{ background: COLORS.accent, color: COLORS.paper, borderRadius: 999, fontSize: 11, padding: "1px 7px" }}>{activeFilterCount}</span>}
+              </button>
+            </div>
+
+            {showFilters && (
+              <div className="ff-body" style={{ background: COLORS.card, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: 18, marginBottom: 20 }}>
+                {[
+                  { label: "Industry", opts: INDUSTRIES, sel: fIndustry, set: setFIndustry, scroll: false },
+                  { label: "Business Function", opts: FUNCTIONS, sel: fFunction, set: setFFunction, scroll: false },
+                  { label: "Sub-Industry / Sector", opts: SECTORS, sel: fSector, set: setFSector, scroll: true },
+                ].map((row) => (
+                  <div key={row.label} style={{ marginBottom: 14 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: COLORS.muted, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>{row.label}</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, maxHeight: row.scroll ? 110 : "none", overflowY: row.scroll ? "auto" : "visible" }}>
+                      {row.opts.map((o) => <button key={o} style={PILL(row.sel.includes(o))} onClick={() => toggle(row.sel, row.set, o)}>{o}</button>)}
+                    </div>
+                  </div>
+                ))}
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 4 }}>
+                  <button style={PILL(fAgentic)} onClick={() => setFAgentic((v) => !v)}><Bot size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />Agentic AI only</button>
+                  {activeFilterCount > 0 && <button onClick={clearFilters} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", color: COLORS.accent, cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit" }}><X size={13} /> Clear all</button>}
+                </div>
+              </div>
+            )}
+
+            <div className="ff-body" style={{ fontSize: 13, color: COLORS.muted, marginBottom: 14 }}>{filtered.length} use case{filtered.length !== 1 ? "s" : ""}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))", gap: 16 }}>
+              {filtered.map((u) => <Card key={u.id} u={u} />)}
+            </div>
+            {filtered.length === 0 && <div className="ff-body" style={{ textAlign: "center", padding: 60, color: COLORS.muted }}>No matches. <button onClick={clearFilters} style={{ background: "none", border: "none", color: COLORS.accent, cursor: "pointer", fontWeight: 600, fontFamily: "inherit", fontSize: 14 }}>Reset</button></div>}
+          </div>
+        )}
+
+        {tab === "discover" && (
+          <div>
+            <div style={{ marginBottom: 18 }}>
+              <h2 className="ff-display" style={{ margin: "0 0 4px", fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Discover opportunities</h2>
+              <p className="ff-body" style={{ margin: 0, fontSize: 14, color: COLORS.muted }}>Answer a few questions, or describe a need freely. Matching is on meaning, not keywords.</p>
+            </div>
+
+            <div className="ff-body" style={{ display: "inline-flex", gap: 4, background: COLORS.card, padding: 4, borderRadius: 10, border: `1px solid ${COLORS.line}`, marginBottom: 18 }}>
+              {[["guided", "Guided"], ["free", "Free text"]].map(([k, l]) => (
+                <button key={k} onClick={() => setMode(k)} style={{ padding: "7px 16px", border: "none", borderRadius: 7, cursor: "pointer", fontSize: 13.5, fontWeight: 600, fontFamily: "inherit", background: mode === k ? COLORS.ink : "transparent", color: mode === k ? COLORS.paper : COLORS.muted }}>{l}</button>
+              ))}
+            </div>
+
+            <div className="ff-body" style={{ background: COLORS.card, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: 20, marginBottom: 24 }}>
+              {mode === "guided" ? (
+                <div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+                    <Field label="Industry">
+                      <select value={giIndustry} onChange={(e) => setGiIndustry(e.target.value)} style={{ width: "100%", padding: "10px 12px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.paper, fontSize: 14, color: COLORS.ink }}>
+                        <option value="">Any industry</option>
+                        {INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Primary objective">
+                      <select value={giObjective} onChange={(e) => setGiObjective(e.target.value)} style={{ width: "100%", padding: "10px 12px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.paper, fontSize: 14, color: COLORS.ink }}>
+                        <option value="">Any objective</option>
+                        {OBJECTIVES.map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="AI appetite">
+                      <select value={giAgentic} onChange={(e) => setGiAgentic(e.target.value)} style={{ width: "100%", padding: "10px 12px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.paper, fontSize: 14, color: COLORS.ink }}>
+                        <option value="Either">Either</option>
+                        <option value="Yes">Prefer agentic / autonomous</option>
+                        <option value="No">Prefer non-agentic</option>
+                      </select>
+                    </Field>
+                  </div>
+                  <Field label="Anything specific? (optional)">
+                    <input value={giNeed} onChange={(e) => setGiNeed(e.target.value)} placeholder="e.g. too much manual document review" style={{ width: "100%", padding: "10px 12px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.paper, fontSize: 14, color: COLORS.ink, fontFamily: "inherit" }} />
+                  </Field>
+                  <button onClick={runGuided} disabled={searching} style={{ display: "flex", alignItems: "center", gap: 8, padding: "11px 20px", borderRadius: 10, border: "none", background: searching ? COLORS.line : COLORS.accent, color: COLORS.paper, cursor: searching ? "default" : "pointer", fontSize: 14, fontWeight: 600, fontFamily: "inherit" }}>
+                    {searching ? <><Loader2 size={16} className="spin" /> Searching</> : <><Wand2 size={16} /> Find matches</>}
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <textarea value={nlQuery} onChange={(e) => setNlQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) runSemantic(); }} placeholder={'e.g. "We keep running out of popular products and overstocking others"'} rows={3} style={{ width: "100%", padding: 14, borderRadius: 10, border: `1px solid ${COLORS.line}`, background: COLORS.paper, fontSize: 14.5, outline: "none", fontFamily: "inherit", color: COLORS.ink, resize: "vertical", lineHeight: 1.5 }} />
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 10 }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {["Cut supply chain costs", "Improve patient outcomes", "Automate compliance checks"].map((ex) => <button key={ex} onClick={() => setNlQuery(ex)} style={{ fontSize: 12, padding: "5px 11px", borderRadius: 999, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.muted, cursor: "pointer", fontFamily: "inherit" }}>{ex}</button>)}
+                    </div>
+                    <button onClick={() => runSemantic()} disabled={searching || !nlQuery.trim()} style={{ display: "flex", alignItems: "center", gap: 8, padding: "11px 20px", borderRadius: 10, border: "none", background: searching || !nlQuery.trim() ? COLORS.line : COLORS.accent, color: COLORS.paper, cursor: searching || !nlQuery.trim() ? "default" : "pointer", fontSize: 14, fontWeight: 600, fontFamily: "inherit" }}>
+                      {searching ? <><Loader2 size={16} className="spin" /> Searching</> : <><Wand2 size={16} /> Find matches</>}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {searchErr && <div className="ff-body" style={{ padding: 16, background: "#b8431f12", border: `1px solid ${COLORS.accentSoft}`, borderRadius: 12, color: COLORS.accent, fontSize: 14, marginBottom: 20 }}>{searchErr}</div>}
+
+            {matches && !searching && (
+              <div>
+                <div className="ff-body" style={{ fontSize: 13, color: COLORS.muted, marginBottom: 14 }}>{matchedCases.length > 0 ? `${matchedCases.length} relevant use case${matchedCases.length !== 1 ? "s" : ""}, ranked by fit` : "No strong matches. Try rephrasing or broaden the need."}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(330px, 1fr))", gap: 16 }}>
+                  {matchedCases.map((u) => <Card key={u.id} u={u} reason={u.reason} />)}
+                </div>
+              </div>
+            )}
+
+            {!matches && !searching && (
+              <div className="ff-body" style={{ textAlign: "center", padding: 50, border: `1px dashed ${COLORS.line}`, borderRadius: 16, background: COLORS.card, color: COLORS.muted }}>
+                <Wand2 size={32} color={COLORS.line} style={{ marginBottom: 12 }} />
+                <p style={{ fontSize: 14, margin: 0 }}>Tell the explorer what you need to surface matching opportunities across all {USE_CASES.length} use cases.</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "shortlist" && (
+          <div>
+            <div style={{ marginBottom: 22, display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+              <div>
+                <h2 className="ff-display" style={{ margin: "0 0 4px", fontSize: 26, fontWeight: 700, letterSpacing: "-.02em" }}>Your Shortlist</h2>
+                <p className="ff-body" style={{ margin: 0, fontSize: 14, color: COLORS.muted }}>{shortlist.length} saved use case{shortlist.length !== 1 ? "s" : ""}. Persists across sessions.</p>
+              </div>
+              {shortlist.length > 0 && (
+                <button onClick={generateSynthesis} disabled={synthLoading} className="ff-body" style={{ display: "flex", alignItems: "center", gap: 8, padding: "11px 18px", borderRadius: 10, border: "none", background: synthLoading ? COLORS.line : COLORS.accent, color: COLORS.paper, cursor: synthLoading ? "default" : "pointer", fontSize: 14, fontWeight: 600 }}>
+                  {synthLoading ? <><Loader2 size={16} className="spin" /> Generating</> : <><FileText size={16} /> {synth ? "Regenerate readout" : "Generate readout"}</>}
+                </button>
+              )}
+            </div>
+
+            {shortlist.length === 0 ? (
+              <div className="ff-body" style={{ textAlign: "center", padding: 70, border: `1px dashed ${COLORS.line}`, borderRadius: 16, background: COLORS.card }}>
+                <Bookmark size={36} color={COLORS.line} style={{ marginBottom: 14 }} />
+                <p style={{ fontSize: 15, color: COLORS.muted, margin: "0 0 16px" }}>Your shortlist is empty.</p>
+                <button onClick={() => setTab("explore")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 18px", borderRadius: 9, border: "none", background: COLORS.ink, color: COLORS.paper, cursor: "pointer", fontSize: 14, fontWeight: 600, fontFamily: "inherit" }}>Browse use cases <ChevronRight size={15} /></button>
+              </div>
+            ) : (
+              <div>
+                {synthErr && <div className="ff-body" style={{ padding: 16, background: "#b8431f12", border: `1px solid ${COLORS.accentSoft}`, borderRadius: 12, color: COLORS.accent, fontSize: 14, marginBottom: 20 }}>{synthErr}</div>}
+                {synth && (
+                  <div className="ff-body" style={{ background: COLORS.ink, color: COLORS.paper, borderRadius: 16, padding: 24, marginBottom: 24 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                      <Sparkles size={16} color={COLORS.accent} />
+                      <span className="ff-display" style={{ fontSize: 18, fontWeight: 700 }}>Advisory readout</span>
+                    </div>
+                    {synth.split(/\n+/).filter(Boolean).map((para, i) => {
+                      const m = para.match(/^([A-Z][A-Z\s]+):\s*(.*)$/);
+                      return m ? (
+                        <p key={i} style={{ margin: "0 0 12px", fontSize: 14.5, lineHeight: 1.6 }}>
+                          <span style={{ color: COLORS.accent, fontWeight: 700, letterSpacing: ".04em", fontSize: 12.5 }}>{m[1].trim()}</span><br />{m[2]}
+                        </p>
+                      ) : <p key={i} style={{ margin: "0 0 12px", fontSize: 14.5, lineHeight: 1.6, opacity: .92 }}>{para}</p>;
+                    })}
+                    <p style={{ margin: "8px 0 0", fontSize: 11.5, opacity: .55 }}>AI-generated synthesis based on your shortlist. Review before sharing externally.</p>
+                  </div>
+                )}
+
+                {/* 2x2 PRIORITIZATION MATRIX */}
+                <div className="ff-body" style={{ background: COLORS.card, border: `1px solid ${COLORS.line}`, borderRadius: 16, padding: 22, marginBottom: 24 }}>
+                  <div style={{ marginBottom: 4 }}>
+                    <span className="ff-display" style={{ fontSize: 18, fontWeight: 700 }}>Prioritization matrix</span>
+                  </div>
+                  <p style={{ margin: "0 0 18px", fontSize: 13, color: COLORS.muted }}>Position each use case using the sliders below. These reflect your own judgment of value and feasibility.</p>
+                  <Matrix shortlist={shortlist} getPos={getPos} />
+                  <div style={{ marginTop: 20, display: "grid", gap: 14 }}>
+                    {shortlist.map((u, i) => {
+                      const p = getPos(u.id);
+                      return (
+                        <div key={u.id} style={{ display: "grid", gridTemplateColumns: "minmax(140px, 1.3fr) 1fr 1fr", gap: 16, alignItems: "center", paddingBottom: 12, borderBottom: i < shortlist.length - 1 ? `1px solid ${COLORS.line}` : "none" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 999, background: COLORS.accent, color: COLORS.paper, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
+                            <span style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>{u.title}</span>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 11, color: COLORS.muted, marginBottom: 3, display: "flex", justifyContent: "space-between" }}><span>Value</span><b style={{ color: COLORS.ink }}>{p.value}</b></div>
+                            <input type="range" min="1" max="5" value={p.value} onChange={(e) => setPos(u.id, "value", +e.target.value)} style={{ width: "100%" }} />
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 11, color: COLORS.muted, marginBottom: 3, display: "flex", justifyContent: "space-between" }}><span>Feasibility</span><b style={{ color: COLORS.ink }}>{p.feasibility}</b></div>
+                            <input type="range" min="1" max="5" value={p.feasibility} onChange={(e) => setPos(u.id, "feasibility", +e.target.value)} style={{ width: "100%" }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gap: 12 }}>
+                  {shortlist.map((u) => (
+                    <div key={u.id} className="ff-body" style={{ display: "flex", alignItems: "center", gap: 16, background: COLORS.card, border: `1px solid ${COLORS.line}`, borderRadius: 12, padding: 16 }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: "flex", gap: 6, marginBottom: 5, flexWrap: "wrap" }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.teal }}>{u.industry}</span>
+                          <span style={{ fontSize: 11, color: COLORS.muted }}>· {u.function}</span>
+                          {u.agentic === "Yes" && <span style={{ fontSize: 11, color: COLORS.accent }}>· Agentic</span>}
+                        </div>
+                        <h3 className="ff-display" style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>{u.title}</h3>
+                      </div>
+                      <button onClick={() => openDetail(u)} style={{ padding: "8px 14px", borderRadius: 8, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.ink, cursor: "pointer", fontSize: 13, fontWeight: 600, fontFamily: "inherit" }}>View</button>
+                      <button onClick={() => toggleShortlist(u)} style={{ padding: 9, borderRadius: 8, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.accent, cursor: "pointer" }}><Trash2 size={16} /></button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {detail && (
+        <div onClick={() => setDetail(null)} style={{ position: "fixed", inset: 0, background: "rgba(26,29,33,.5)", zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} className="ff-body" style={{ background: COLORS.paper, borderRadius: 18, maxWidth: 580, width: "100%", maxHeight: "88vh", overflowY: "auto", padding: 28, boxShadow: "0 24px 60px rgba(0,0,0,.3)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.teal, background: "#155e6315", padding: "3px 9px", borderRadius: 6 }}>{detail.industry}</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.muted, background: COLORS.card, padding: "3px 9px", borderRadius: 6 }}>{detail.function}</span>
+                {detail.agentic === "Yes" && <span style={{ fontSize: 11, fontWeight: 600, color: COLORS.accent, background: COLORS.accentSoft, padding: "3px 9px", borderRadius: 6 }}>Agentic AI</span>}
+              </div>
+              <button onClick={() => setDetail(null)} style={{ background: "none", border: "none", cursor: "pointer", color: COLORS.muted }}><X size={20} /></button>
+            </div>
+            <h2 className="ff-display" style={{ margin: "0 0 12px", fontSize: 24, fontWeight: 700, letterSpacing: "-.02em" }}>{detail.title}</h2>
+            <p style={{ fontSize: 15, lineHeight: 1.55, color: COLORS.ink, margin: "0 0 20px" }}>{detail.summary}</p>
+            {detail.sector && (
+              <div style={{ marginBottom: 18 }}>
+                <div className="ff-body" style={{ fontSize: 12, fontWeight: 700, color: COLORS.accent, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 6 }}>Applicable Sectors</div>
+                <p style={{ fontSize: 14, color: COLORS.muted, margin: 0 }}>{detail.sector}</p>
+              </div>
+            )}
+            <div className="ff-body" style={{ fontSize: 12, fontWeight: 700, color: COLORS.accent, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 8 }}>Potential Benefits</div>
+            <ul style={{ margin: "0 0 20px", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+              {benefitList(detail.benefits).map((b, i) => <li key={i} style={{ fontSize: 14, lineHeight: 1.45, color: COLORS.ink }}>{b}</li>)}
+            </ul>
+
+            {/* SIMILAR USE CASES */}
+            <div style={{ marginBottom: 20, paddingTop: 18, borderTop: `1px solid ${COLORS.line}` }}>
+              <div className="ff-body" style={{ fontSize: 12, fontWeight: 700, color: COLORS.teal, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}><Layers size={13} /> Similar use cases</div>
+              {similarLoading && <div style={{ display: "flex", alignItems: "center", gap: 8, color: COLORS.muted, fontSize: 13 }}><Loader2 size={14} className="spin" /> Finding related opportunities...</div>}
+              {similar && similar.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {similar.map((s) => {
+                    const u = USE_CASES.find((x) => x.id === s.id);
+                    if (!u) return null;
+                    return (
+                      <button key={s.id} onClick={() => openDetail(u)} style={{ textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "11px 13px", borderRadius: 10, border: `1px solid ${COLORS.line}`, background: COLORS.card, cursor: "pointer", fontFamily: "inherit" }}>
+                        <div>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: COLORS.ink, marginBottom: 2 }}>{u.title}</div>
+                          <div style={{ fontSize: 11.5, color: COLORS.teal }}>{s.reason}</div>
+                        </div>
+                        <ArrowRight size={15} color={COLORS.muted} style={{ flexShrink: 0 }} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {similar && similar.length === 0 && !similarLoading && <p style={{ fontSize: 13, color: COLORS.muted, margin: 0 }}>No closely related use cases found.</p>}
+            </div>
+
+            {detail.source && <div className="ff-body" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: COLORS.muted, marginBottom: 22 }}><ExternalLink size={13} /> Source: {detail.source}</div>}
+            <button onClick={() => toggleShortlist(detail)} style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: 12, borderRadius: 10, border: "none", background: inShortlist(detail.id) ? COLORS.teal : COLORS.ink, color: COLORS.paper, cursor: "pointer", fontSize: 14, fontWeight: 600, fontFamily: "inherit" }}>
+              {inShortlist(detail.id) ? <><Check size={16} /> Saved to shortlist</> : <><Bookmark size={16} /> Add to shortlist</>}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Matrix({ shortlist, getPos }) {
+  const W = 460, H = 380, pad = 44;
+  const px = (v) => pad + ((v - 1) / 4) * (W - pad * 2);
+  const py = (v) => (H - pad) - ((v - 1) / 4) * (H - pad * 2);
+  const quad = [
+    { x: pad, y: pad, label: "Strategic bets", note: "high value · harder" },
+    { x: W / 2 + 4, y: pad, label: "Quick wins", note: "high value · easier" },
+    { x: pad, y: H / 2 + 4, label: "Deprioritize", note: "low value · harder" },
+    { x: W / 2 + 4, y: H / 2 + 4, label: "Fill-ins", note: "low value · easier" },
+  ];
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", maxWidth: W, display: "block", margin: "0 auto" }}>
+        <rect x={W / 2} y={pad} width={W / 2 - pad} height={H - pad * 2} fill="#155e6308" />
+        <rect x={pad} y={pad} width={W / 2 - pad} height={(H - pad * 2) / 2} fill="#b8431f08" />
+        {quad.map((q, i) => (
+          <g key={i}>
+            <text x={q.x + (W / 2 - pad) / 2} y={q.y + 18} textAnchor="middle" fontSize="13" fontWeight="700" fill="#1a1d21" fontFamily="Fraunces, serif">{q.label}</text>
+            <text x={q.x + (W / 2 - pad) / 2} y={q.y + 33} textAnchor="middle" fontSize="9.5" fill="#6d685e" fontFamily="Spline Sans, sans-serif">{q.note}</text>
+          </g>
+        ))}
+        <line x1={W / 2} y1={pad} x2={W / 2} y2={H - pad} stroke="#ddd6c8" strokeWidth="1.5" />
+        <line x1={pad} y1={H / 2} x2={W - pad} y2={H / 2} stroke="#ddd6c8" strokeWidth="1.5" />
+        <line x1={pad} y1={H - pad} x2={W - pad} y2={H - pad} stroke="#1a1d21" strokeWidth="1.5" />
+        <line x1={pad} y1={pad} x2={pad} y2={H - pad} stroke="#1a1d21" strokeWidth="1.5" />
+        <text x={W / 2} y={H - 10} textAnchor="middle" fontSize="11" fontWeight="600" fill="#6d685e" fontFamily="Spline Sans, sans-serif">Feasibility →</text>
+        <text x={14} y={H / 2} textAnchor="middle" fontSize="11" fontWeight="600" fill="#6d685e" fontFamily="Spline Sans, sans-serif" transform={`rotate(-90 14 ${H / 2})`}>Business value →</text>
+        {shortlist.map((u, i) => {
+          const p = getPos(u.id);
+          const x = px(p.feasibility), y = py(p.value);
+          return (
+            <g key={u.id}>
+              <circle cx={x} cy={y} r="13" fill="#b8431f" opacity="0.9" />
+              <text x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#f5f2ec" fontFamily="Spline Sans, sans-serif">{i + 1}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
